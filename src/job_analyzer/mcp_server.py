@@ -74,6 +74,19 @@ def update_application(job: str,
     return a.model_dump()
 
 
+@server.tool()
+def skip_job(job: str,
+             reason: Literal["closed", "location", "language", "not_a_fit", "not_interested", "other"],
+             note: str | None = None) -> dict:
+    """Take a saved job off the shortlist because the user won't apply to it.
+
+    job: the posting's link or JOB_ID. reason: why (closed = no longer available).
+    note: optional detail in the user's words, e.g. "requires Dutch".
+    Not for jobs the user applied to: update those (e.g. to withdrawn) instead.
+    """
+    return _call(tracker.skip_job, job, reason, note=note).model_dump()
+
+
 def main() -> None:
     server.run("stdio")
 

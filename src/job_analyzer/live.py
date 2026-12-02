@@ -27,6 +27,7 @@ from datetime import date, datetime, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote, urlsplit
 
+from job_analyzer import clock
 from job_analyzer import paths
 from job_analyzer.jobs import normalize_url, url_id
 from job_analyzer.profile import Profile
@@ -215,7 +216,7 @@ class LiveResult:
 
 def collect_live(profile: Profile, boards: list[str], get: Getter = http_get,
                  today: date | None = None, max_age_days: int = 60) -> LiveResult:
-    today = today or date.today()
+    today = today or clock.today()
     places = [p.casefold() for pl in profile.locations for p in (pl.city, pl.country) if p]
     terms = title_terms(profile)
     sources: list[tuple[str, Callable[[], list[LiveJob]]]] = []

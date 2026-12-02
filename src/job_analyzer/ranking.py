@@ -18,7 +18,7 @@ from job_analyzer import paths
 from job_analyzer.jobs import JobRecord
 from job_analyzer.matching import MatchReport, evaluate
 from job_analyzer.profile import Profile
-from job_analyzer.tracker import load_applications
+from job_analyzer.tracker import load_applications, load_skipped
 from job_analyzer.search import linkedin_stale, load_candidates, load_manual_check, load_statuses
 
 FIT_WEIGHT = 0.6
@@ -156,6 +156,12 @@ def render_markdown(included: list[Ranked], excluded: list[Ranked], top: int) ->
             out.append(f"- {j.title} @ {j.company or '?'}{link}: {'; '.join(r.report.exclusion_reasons)}")
         out.append("")
 
+    skipped = load_skipped()
+    if skipped:
+        out += ["## Skipped by you", ""]
+        out += [f"- {s.title} @ {s.company or '?'}: {s.reason.replace('_', ' ')}"
+                + (f" ({s.note})" if s.note else "") for s in skipped.values()]
+        out.append("")
     out += _manual_section()
     out += _coverage_section()
     return "\n".join(out)

@@ -1,10 +1,11 @@
 """Shared test helpers: a fake API client and a sample job posting."""
 
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
 
-from job_analyzer import paths
+from job_analyzer import clock, paths
 from job_analyzer.models import (
     JobRequirements,
     LanguageGroup,
@@ -21,6 +22,16 @@ def isolated_data(tmp_path, monkeypatch):
     data.mkdir()
     monkeypatch.setenv(paths.ENV_VAR, str(data))
     return data
+
+
+TEST_TODAY = date(2026, 11, 20)
+
+
+@pytest.fixture(autouse=True)
+def fixed_today(monkeypatch):
+    """Age filters and reminders depend on today's date: fix it, so tests don't expire."""
+    monkeypatch.setattr(clock, "today", lambda: TEST_TODAY)
+    return TEST_TODAY
 
 
 def lang(language: str, level: str = "unknown") -> LanguageRequirement:

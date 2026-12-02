@@ -21,6 +21,7 @@ from job_analyzer.profile import (
 from job_analyzer.ranking import rank, records_from_latest_run, render_markdown
 from job_analyzer.search import SearchBatch, job_key, merge_batches, next_batch, write_run_files
 from job_analyzer.shortlist_page import write_page
+from job_analyzer.tracker import load_skipped
 from job_analyzer.specs import validation_errors
 
 MAX_WATCHED_BOARDS = 60  # keeps a run's number of live API calls bounded
@@ -138,6 +139,8 @@ def do_shortlist(top: int, all_runs: bool, open_page: bool = True) -> int:
     records = jobs.all_records()
     if not all_runs:
         records = records_from_latest_run(records)
+    skipped = load_skipped()  # jobs you decided not to apply to: listed separately, not ranked
+    records = [r for r in records if r.id not in skipped]
     included, excluded = rank(records, profile, cv_text(profile, load_details()))
     text = render_markdown(included, excluded, top)
     folder = paths.shortlists_dir()

@@ -23,6 +23,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from job_analyzer import clock
 from job_analyzer import paths
 from urllib.parse import unquote, urlsplit
 
@@ -258,7 +259,7 @@ def merge_batches(
     """
     known_keys = known_keys or {}
     places = [p.casefold() for p in (places or [])]
-    today = today or date.today()
+    today = today or clock.today()
     live_boards = {b.casefold() for b in (live_boards or set())}
     ids = readable_ids or set()
     live = live_urls if isinstance(live_urls, dict) else {u: {} for u in (live_urls or set())}

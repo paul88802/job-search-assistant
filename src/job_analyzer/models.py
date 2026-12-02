@@ -105,6 +105,10 @@ class JobRequirements(BaseModel):
             "'English + French or Dutch' = two groups. Empty list if none are required."
         )
     )
+    posting_language: str | None = Field(
+        default=None,
+        description="The language the posting itself is written in, in English (e.g. 'English', 'Dutch', 'French').",
+    )
     languages_nice_to_have: list[LanguageRequirement] = Field(
         description="Languages marked as a plus, an advantage or preferred, but not required."
     )

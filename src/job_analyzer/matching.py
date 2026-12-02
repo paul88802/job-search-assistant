@@ -154,6 +154,11 @@ def check_languages(job: JobRequirements, profile: Profile) -> Check:
     name, prio = "languages", profile.language_priority
     if not profile.languages:
         return _check(name, "match", prio, "No languages in your profile, so this isn't checked")
+    written_in = job.posting_language
+    if written_in and not any(_same(l.language, written_in) for l in profile.languages) and not any(
+            _same(r.language, written_in) for g in job.languages_required for r in g.any_of):
+        # A posting written in Dutch expects Dutch, even when it never says so.
+        return _check(name, "mismatch", prio, f"Posting is written in {written_in}, which you don't speak")
     if not job.languages_required:
         return _check(name, "match", prio, "No language requirements stated")
 

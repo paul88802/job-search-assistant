@@ -12,6 +12,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from job_analyzer import clock
 from job_analyzer import jobs
 from job_analyzer.commands.report import print_job, print_match
 from job_analyzer.cv import find_cv, save_cv_details
@@ -126,7 +127,7 @@ def _save_country_boards(report) -> None:
     if not domains:
         raise ValueError("No new boards: every domain is already searched globally.")
     profile.country_job_boards[report.country] = CountryBoards(
-        domains=domains, checked_at=date.today().isoformat())
+        domains=domains, checked_at=clock.today().isoformat())
     save_profile(profile)
     print(f"Saved {len(domains)} job boards for {report.country}: {', '.join(domains)}")
     for b in report.boards:

@@ -11,6 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from job_analyzer import clock
 from job_analyzer import paths
 from job_analyzer.models import LanguageRequirement, Place, WorkArrangement
 
@@ -85,7 +86,7 @@ def target_countries(p: Profile) -> list[str]:
 
 def countries_to_research(p: Profile, today: date | None = None) -> list[str]:
     """Countries whose job boards are unknown or older than BOARDS_MAX_AGE_DAYS."""
-    today = today or date.today()
+    today = today or clock.today()
     out = []
     for country in target_countries(p):
         boards = p.country_job_boards.get(country)

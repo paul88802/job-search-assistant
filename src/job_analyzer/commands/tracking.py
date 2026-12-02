@@ -10,8 +10,18 @@ def _line(a: dict) -> str:
 
 
 def do_track(action: str, job: str | None, status: str | None, on: str | None, note: str | None,
-             title: str | None, company: str | None, show_all: bool) -> int:
-    if action == "add":
+             title: str | None, company: str | None, show_all: bool, reason: str | None = None) -> int:
+    if action in ("skip", "unskip") and not job:
+        raise ValueError("Give the job's link or JOB_ID.")
+    if action == "skip":
+        if not reason:
+            raise ValueError(f"Give a --reason: {', '.join(tracker.SKIP_REASONS)}.")
+        s = tracker.skip_job(job, reason, note=note)
+        print(f"Skipped: {s.title} @ {s.company} ({s.reason})")
+    elif action == "unskip":
+        tracker.unskip_job(job)
+        print("Back on the shortlist.")
+    elif action == "add":
         if not job:
             raise ValueError("Give the job's link or JOB_ID.")
         a = tracker.add_application(job, applied_on=on, note=note, title=title, company=company)

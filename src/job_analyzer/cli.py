@@ -25,7 +25,7 @@ import anthropic
 
 from job_analyzer.commands.api_mode import do_analyze, do_setup
 from job_analyzer.commands.tracking import do_track
-from job_analyzer.tracker import STATUSES
+from job_analyzer.tracker import SKIP_REASONS, STATUSES
 from job_analyzer.commands.copy_kit import do_copy_kit
 from job_analyzer.commands.importing import do_import
 from job_analyzer.commands.search_run import (
@@ -131,8 +131,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-open", action="store_true", help="Write data/shortlist.html without opening it")
     p.set_defaults(run=lambda a: do_shortlist(a.top, a.all, not a.no_open))
 
-    p = sub.add_parser("track", help="Track your applications: add, update, list")
-    p.add_argument("action", choices=["add", "update", "list"], nargs="?", default="list")
+    p = sub.add_parser("track", help="Track your applications: add, update, list; skip jobs you won't apply to")
+    p.add_argument("action", choices=["add", "update", "list", "skip", "unskip"], nargs="?", default="list")
     p.add_argument("job", nargs="?", help="The posting's link or JOB_ID")
     p.add_argument("status", nargs="?", choices=STATUSES, help="update: the new status")
     p.add_argument("--on", help="Date (YYYY-MM-DD): when you applied / when it changed. Default: unknown / today")
@@ -140,7 +140,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--title", help="add: job title, for a job the tool never saved")
     p.add_argument("--company", help="add: company, for a job the tool never saved")
     p.add_argument("--all", action="store_true", help="list: include closed applications")
-    p.set_defaults(run=lambda a: do_track(a.action, a.job, a.status, a.on, a.note, a.title, a.company, a.all))
+    p.add_argument("--reason", choices=SKIP_REASONS, help="skip: why you won't apply")
+    p.set_defaults(run=lambda a: do_track(a.action, a.job, a.status, a.on, a.note, a.title, a.company, a.all,
+                                          a.reason))
     return parser
 
 

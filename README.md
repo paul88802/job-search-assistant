@@ -149,7 +149,11 @@ Track your applications (a job's link or the JOB_ID from the shortlist):
 .venv\Scripts\job-analyzer track add https://jobs.example.com/123 --on 2026-11-20
 .venv\Scripts\job-analyzer track update https://jobs.example.com/123 interviewing --note "call on Tuesday"
 .venv\Scripts\job-analyzer track            # open applications + what to do next
+.venv\Scripts\job-analyzer track skip https://jobs.example.com/456 --reason language --note "posting in Dutch"
 ```
+
+Skipped jobs (closed, wrong location or language, not a fit) leave the shortlist, keep their
+reason in a "Skipped" tab, and are never offered again by a later search.
 
 In Claude Code the tracker is also an MCP server (`.mcp.json`, starts `job-analyzer-mcp`), so
 Claude can record applications when you mention them. Approve the `job-tracker` server when

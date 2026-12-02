@@ -90,3 +90,7 @@ def applications_file() -> Path:
 
 def shortlist_page() -> Path:
     return data_dir() / "shortlist.html"
+
+
+def skipped_file() -> Path:
+    return data_dir() / "skipped.json"

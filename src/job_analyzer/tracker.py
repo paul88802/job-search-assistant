@@ -7,6 +7,9 @@ can say how long you've been waiting and when to follow up.
 Used three ways, all through the functions below: the `job-analyzer track` command, the
 tracker MCP server (so Claude can update it when you say "I applied to X"), and the shortlist,
 which marks jobs you've already applied to.
+
+Jobs you decide NOT to apply to are "skipped" (data/skipped.json) with a reason, so they leave
+the shortlist but stay visible, and a later search never offers them again.
 """
 
 import hashlib
@@ -16,11 +19,14 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from job_analyzer import clock
 from job_analyzer import jobs, paths
 
 Status = Literal["applied", "interviewing", "offer", "rejected", "withdrawn", "no_response"]
 STATUSES: tuple[str, ...] = Status.__args__
 OPEN_STATUSES = {"applied", "interviewing"}
+SkipReason = Literal["closed", "location", "language", "not_a_fit", "not_interested", "other"]
+SKIP_REASONS: tuple[str, ...] = SkipReason.__args__
 FOLLOW_UP_DAYS = 14   # no answer after two weeks: send a follow-up
 GIVE_UP_DAYS = 45     # no answer after six weeks: probably no_response
 
@@ -88,7 +94,7 @@ def add_application(job: str, applied_on: str | None = None, note: str | None = 
 
     A job the tool never saved (e.g. found on LinkedIn yourself) needs its link, title and company.
     """
-    today = today or date.today()
+    today = today or clock.today()
     apps = load_applications()
     if not job.startswith("http") and not jobs.load_record(job.strip()) and title:
         job_id = hashlib.sha1(f"{company}|{title}".casefold().encode()).hexdigest()[:12]
@@ -117,7 +123,7 @@ def add_application(job: str, applied_on: str | None = None, note: str | None = 
 def update_application(job: str, status: str, on: str | None = None, note: str | None = None,
                        today: date | None = None) -> Application:
     """Move an application to a new status (interviewing, offer, rejected, ...)."""
-    today = today or date.today()
+    today = today or clock.today()
     if status not in STATUSES:
         raise ValueError(f"Unknown status '{status}'. Use one of: {', '.join(STATUSES)}.")
     apps = load_applications()
@@ -133,7 +139,7 @@ def update_application(job: str, status: str, on: str | None = None, note: str |
 
 def next_step(app: Application, today: date | None = None) -> str:
     """What to do about an application now. Plain rules, so they're predictable."""
-    today = today or date.today()
+    today = today or clock.today()
     if app.status == "applied":
         if app.applied_on is None:
             return "Applied on an unknown date: follow up if you've heard nothing."
@@ -152,9 +158,62 @@ def next_step(app: Application, today: date | None = None) -> str:
 
 def summary(include_closed: bool = True, today: date | None = None) -> list[dict]:
     """All applications as plain data, newest first, each with its next step."""
-    today = today or date.today()
+    today = today or clock.today()
     apps = [a for a in load_applications().values() if include_closed or a.status in OPEN_STATUSES]
     apps.sort(key=lambda a: a.last_change or "", reverse=True)
     return [{**a.model_dump(exclude={"history"}), "last_change": a.last_change,
              "next_step": next_step(a, today), "history": [h.model_dump() for h in a.history]}
             for a in apps]
+
+
+# ---- jobs you decided not to apply to ----
+
+class Skip(BaseModel):
+    job_id: str
+    title: str
+    company: str | None
+    url: str | None
+    reason: SkipReason
+    note: str | None = None
+    on: str
+
+
+def load_skipped() -> dict[str, Skip]:
+    f = paths.skipped_file()
+    if not f.exists():
+        return {}
+    return {k: Skip.model_validate(v) for k, v in json.loads(f.read_text(encoding="utf-8")).items()}
+
+
+def _save_skipped(skipped: dict[str, Skip]) -> None:
+    f = paths.skipped_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps({k: s.model_dump() for k, s in skipped.items()}, indent=2, ensure_ascii=False),
+                 encoding="utf-8")
+
+
+def skip_job(job: str, reason: str, note: str | None = None, today: date | None = None) -> Skip:
+    """Take a saved job off the shortlist: closed, wrong location/language, not a fit..."""
+    today = today or clock.today()
+    if reason not in SKIP_REASONS:
+        raise ValueError(f"Unknown reason '{reason}'. Use one of: {', '.join(SKIP_REASONS)}.")
+    job_id = _resolve(job, {})
+    rec = jobs.load_record(job_id)
+    if rec is None:
+        raise ValueError(f"No saved job with id '{job}'. Use the posting's link or its JOB_ID.")
+    if job_id in load_applications():
+        raise ValueError("You applied to this job: update its status instead (e.g. withdrawn).")
+    skipped = load_skipped()
+    skipped[job_id] = Skip(job_id=job_id, title=rec.job.title, company=rec.job.company, url=rec.source_url,
+                           reason=reason, note=note, on=today.isoformat())
+    _save_skipped(skipped)
+    return skipped[job_id]
+
+
+def unskip_job(job: str) -> None:
+    """Put a skipped job back on the shortlist."""
+    skipped = load_skipped()
+    job_id = _resolve(job, {**skipped})
+    if skipped.pop(job_id, None) is None:
+        raise ValueError("That job isn't skipped.")
+    _save_skipped(skipped)

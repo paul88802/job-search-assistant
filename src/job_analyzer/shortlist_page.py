@@ -10,6 +10,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from job_analyzer import clock
 from job_analyzer import paths, tracker
 from job_analyzer.ranking import Ranked, coverage_items, manual_candidates
 from job_analyzer.tracker import Application
@@ -176,7 +177,7 @@ def _simple_list(items: list[str]) -> str:
 
 
 def build_page(included: list[Ranked], excluded: list[Ranked], today: date | None = None) -> str:
-    today = today or date.today()
+    today = today or clock.today()
     apps = tracker.load_applications()
     cards = "".join(_card(i, r, apps.get(r.record.id), today) for i, r in enumerate(included, 1))
     app_rows = tracker.summary(today=today)
@@ -188,6 +189,10 @@ def build_page(included: list[Ranked], excluded: list[Ranked], today: date | Non
         f'<li><b>{_e(c.title)}</b> @ {_e(c.company or "?")}'
         + (f' <span class="muted">({_e(c.location)})</span>' if c.location else "")
         + f' {_link(c.url, "open ↗", "plain")}</li>' for c in manual_candidates()]
+    skipped = [
+        f'<li><b>{_e(s.title)}</b> @ {_e(s.company or "?")} — {_e(s.reason.replace("_", " "))}'
+        + (f' <span class="muted">({_e(s.note)})</span>' if s.note else "")
+        + f' {_link(s.url, "posting ↗", "plain")}</li>' for s in tracker.load_skipped().values()]
     coverage = [f"<li>{_e(c)}</li>" for c in coverage_items()]
     kit = paths.copy_kit_path()
     kit_link = (f'<a class="btn" href="{_e(kit.name)}" target="_blank">Open copy kit ↗</a>'
@@ -195,8 +200,8 @@ def build_page(included: list[Ranked], excluded: list[Ranked], today: date | Non
     applied = sum(1 for r in included if r.record.id in apps)
 
     tabs = [("jobs", f"Shortlist ({len(included)})"), ("apps", f"My applications ({len(app_rows)})"),
-            ("excluded", f"Excluded ({len(excluded)})"), ("manual", f"Check yourself ({len(manual)})"),
-            ("coverage", "Coverage")]
+            ("excluded", f"Excluded ({len(excluded)})"), ("skipped", f"Skipped ({len(skipped)})"),
+            ("manual", f"Check yourself ({len(manual)})"), ("coverage", "Coverage")]
     nav = "".join(f'<button class="tab{" on" if i == 0 else ""}" data-tab="{k}">{_e(label)}</button>'
                   for i, (k, label) in enumerate(tabs))
     body = (
@@ -208,6 +213,8 @@ def build_page(included: list[Ranked], excluded: list[Ranked], today: date | Non
         f'<section id="apps" class="panel">{_applications(app_rows)}</section>'
         f'<section id="excluded" class="panel"><p class="muted">These break one of your must-haves.</p>'
         f'{_simple_list(excl)}</section>'
+        f'<section id="skipped" class="panel"><p class="muted">Jobs you decided not to apply to. '
+        f'A new search won\'t offer them again.</p>{_simple_list(skipped)}</section>'
         f'<section id="manual" class="panel"><p class="muted">Found on sites that block automated reading. '
         f'Open the link; paste the text into /analyze-job to get a fit score.</p>{_simple_list(manual)}</section>'
         f'<section id="coverage" class="panel"><p class="muted">What could not be searched or read.</p>'

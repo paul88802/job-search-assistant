@@ -11,6 +11,7 @@ from datetime import date
 
 import anthropic
 
+from job_analyzer import clock
 from job_analyzer.llm import ExtractionError, parse_structured
 from job_analyzer.models import JobRequirements
 
@@ -51,7 +52,7 @@ def extract_requirements(
     # (keeping the system prompt identical across requests keeps it cacheable).
     return parse_structured(
         system=SYSTEM_PROMPT,
-        content=f"Today's date: {date.today().isoformat()}\n\n<job_posting>\n{posting_text}\n</job_posting>",
+        content=f"Today's date: {clock.today().isoformat()}\n\n<job_posting>\n{posting_text}\n</job_posting>",
         output_format=JobRequirements,
         client=client,
     )

@@ -97,9 +97,42 @@ def test_mcp_tools_call_the_tracker():
 
     from job_analyzer.mcp_server import server
     assert {t.name for t in anyio.run(server.list_tools)} == {
-        "list_applications", "add_application", "update_application"}
+        "list_applications", "add_application", "update_application", "skip_job"}
     saved_job()
     anyio.run(server.call_tool, "add_application", {"job": URL, "applied_on": "2026-11-19"})
     assert tracker.load_applications()[jobs.url_id(URL)].status == "applied"
     with pytest.raises(ToolError, match="Already tracked"):  # the reason reaches the model
         anyio.run(server.call_tool, "add_application", {"job": URL})
+
+
+# --- skipping jobs you won't apply to ---
+
+def test_skip_takes_job_off_shortlist_and_can_be_undone(monkeypatch):
+    from job_analyzer import paths
+    from job_analyzer.profile import Profile
+    monkeypatch.setattr("webbrowser.open", lambda url: None)
+    paths.profile_path().write_text(Profile().model_dump_json(), encoding="utf-8")
+    rec = saved_job()
+    s = tracker.skip_job(URL, "language", note="posting is in Dutch", today=TODAY)
+    assert s.reason == "language" and s.title == "Site Reliability Engineer"
+    cli.do_shortlist(10, True, open_page=False)
+    page = paths.shortlist_page().read_text(encoding="utf-8")
+    assert "Shortlist (0)" in page and "Skipped (1)" in page and "posting is in Dutch" in page
+    tracker.unskip_job(rec.id)
+    assert tracker.load_skipped() == {}
+
+
+def test_skip_rules():
+    saved_job()
+    with pytest.raises(ValueError, match="Unknown reason"):
+        tracker.skip_job(URL, "boring", today=TODAY)
+    tracker.add_application(URL, today=TODAY)
+    with pytest.raises(ValueError, match="update its status"):
+        tracker.skip_job(URL, "not_a_fit", today=TODAY)
+
+
+def test_cli_skip_needs_a_reason():
+    saved_job()
+    with pytest.raises(ValueError, match="--reason"):
+        cli.do_track("skip", URL, None, None, None, None, None, False, None)
+    assert cli.do_track("skip", URL, None, None, None, None, None, False, "closed") == 0

@@ -185,3 +185,21 @@ def test_unknowns_never_exclude():
     job = make_job(remote_policy="unknown", location=None, salary=None, languages_required=[])
     p = profile(work_arrangement_priority="hard", location_priority="hard")
     assert not evaluate(job, p).excluded
+
+
+# --- the language a posting is written in ---
+
+def test_posting_written_in_unknown_language_is_a_mismatch():
+    job = make_job(languages_required=[], posting_language="Dutch")
+    check = check_languages(job, profile())
+    assert check.outcome == "mismatch" and "written in Dutch" in check.detail
+
+
+def test_posting_written_in_a_language_you_speak_is_fine():
+    assert check_languages(make_job(posting_language="English"), profile()).outcome == "match"
+    assert check_languages(make_job(posting_language="Romanian"), profile()).outcome == "match"
+
+
+def test_posting_language_already_required_uses_the_normal_check():
+    job = make_job(posting_language="Dutch", languages_required=[needs(lang("Dutch", "B2"), lang("English", "B2"))])
+    assert check_languages(job, profile()).outcome == "match"  # English is an accepted alternative
