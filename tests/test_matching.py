@@ -203,3 +203,25 @@ def test_posting_written_in_a_language_you_speak_is_fine():
 def test_posting_language_already_required_uses_the_normal_check():
     job = make_job(posting_language="Dutch", languages_required=[needs(lang("Dutch", "B2"), lang("English", "B2"))])
     assert check_languages(job, profile()).outcome == "match"  # English is an accepted alternative
+
+
+# --- security clearance: granted only when an employer requests it ---
+
+def test_existing_clearance_required_excludes_unless_you_hold_one():
+    job = make_job(security_clearance="must_already_hold")
+    report = evaluate(job, profile())
+    assert report.excluded and "existing security clearance" in report.exclusion_reasons[0]
+    assert not evaluate(job, profile(has_security_clearance=True)).excluded
+
+
+def test_clearance_after_hire_is_kept_with_a_warning_and_same_score():
+    plain = evaluate(make_job(), profile())
+    after = evaluate(make_job(security_clearance="obtained_after_hire"), profile())
+    assert not after.excluded and after.score == plain.score  # weight 0: it never changes the score
+    flag = next(c for c in after.checks if c.criterion == "security clearance")
+    assert flag.outcome == "unknown" and "slow start" in flag.detail
+
+
+def test_no_clearance_mentioned_is_a_match():
+    check = next(c for c in evaluate(make_job(), profile()).checks if c.criterion == "security clearance")
+    assert check.outcome == "match"

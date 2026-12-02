@@ -114,6 +114,15 @@ class JobRequirements(BaseModel):
     )
     responsibilities: list[str] = Field(description="Main duties, each as a short phrase.")
     salary: SalaryInfo | None = Field(description="Salary, or null if the posting doesn't state one.")
+    security_clearance: Literal["not_mentioned", "must_already_hold", "obtained_after_hire"] = Field(
+        default="not_mentioned",
+        description=(
+            "Security clearance (NATO, EU classified information, national): 'must_already_hold' when "
+            "the candidate must already have one ('active clearance required', 'already cleared'); "
+            "'obtained_after_hire' when the employer requests it after selection or the candidate must "
+            "be eligible or willing to obtain one; 'not_mentioned' otherwise."
+        ),
+    )
     posted_date: str | None = Field(
         default=None,
         description=(

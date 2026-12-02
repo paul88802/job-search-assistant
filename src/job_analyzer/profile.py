@@ -55,6 +55,9 @@ class Profile(BaseModel):
     languages: list[LanguageRequirement] = Field(default_factory=list)
     language_priority: Priority = "hard"
 
+    # Jobs that need an EXISTING security clearance are excluded unless you hold one.
+    has_security_clearance: bool = False
+
     # Where /find-jobs searches. Global groups (same for every country) ...
     search_sites: dict[str, list[str]] = Field(default_factory=lambda: dict(DEFAULT_SEARCH_SITES))
     # ... plus the top job boards of each country in `locations`, researched automatically and
@@ -100,10 +103,10 @@ def countries_to_research(p: Profile, today: date | None = None) -> list[str]:
 DEFAULT_SEARCH_SITES = {
     "Company career pages": [
         "greenhouse.io", "lever.co", "workable.com", "ashbyhq.com",
-        "smartrecruiters.com", "recruitee.com", "teamtailor.com",
+        "smartrecruiters.com", "recruitee.com", "teamtailor.com", "personio.de", "personio.com",
     ],
+    "Remote job boards": ["weworkremotely.com", "remoteok.com", "remotive.com", "himalayas.app", "jobicy.com"],
     "LinkedIn": ["linkedin.com"],
-    "Remote job boards": ["weworkremotely.com", "remoteok.com"],
 }
 
 

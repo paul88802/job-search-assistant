@@ -20,7 +20,8 @@ from job_analyzer.search import open_to_ok
 Outcome = Literal["match", "mismatch", "unknown"]
 
 # How much each preference counts toward the 0-100 score.
-WEIGHTS = {"work arrangement": 25, "salary": 30, "languages": 25, "location": 20}
+WEIGHTS = {"work arrangement": 25, "salary": 30, "languages": 25, "location": 20,
+           "security clearance": 0}  # clearance never changes the score: it excludes or warns
 UNKNOWN_CREDIT = 0.5
 
 
@@ -173,12 +174,27 @@ def check_languages(job: JobRequirements, profile: Profile) -> Check:
                   "You meet: " + ", ".join(str(g) for g in job.languages_required))
 
 
+def check_security_clearance(job: JobRequirements, profile: Profile) -> Check:
+    """A clearance is granted only when an employer requests it, so 'must already hold one' rules
+    out anyone without one; 'obtained after hire' is open to everyone but means a slow start."""
+    name = "security clearance"
+    if job.security_clearance == "must_already_hold":
+        if profile.has_security_clearance:
+            return _check(name, "match", "hard", "Requires an existing security clearance, which you hold")
+        return _check(name, "mismatch", "hard", "Requires an existing security clearance, which you don't hold")
+    if job.security_clearance == "obtained_after_hire":
+        return _check(name, "unknown", "soft",
+                      "Security clearance requested after hiring: expect a slow start (often 3-12 months)")
+    return _check(name, "match", "soft", "No security clearance mentioned")
+
+
 def evaluate(job: JobRequirements, profile: Profile) -> MatchReport:
     checks = [
         check_work_arrangement(job, profile),
         check_location(job, profile),
         check_salary(job, profile),
         check_languages(job, profile),
+        check_security_clearance(job, profile),
     ]
     total = sum(WEIGHTS[c.criterion] for c in checks)
     earned = sum(WEIGHTS[c.criterion] * c.credit for c in checks)

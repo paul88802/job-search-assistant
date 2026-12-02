@@ -205,6 +205,7 @@ data/           # Your CV and applications (git-ignored)
 | Claude *extracts*, plain code *compares* | Reading messy text needs a language model; checking "is 4,500 ≥ 4,000" doesn't. The comparison is free, instant, testable and explainable |
 | Values normalized during extraction (English place names, CEFR levels, ISO currencies, numeric salary) | So the comparison code can be simple and exact |
 | Three outcomes per check: match / mismatch / unknown | A posting that doesn't mention salary shouldn't be thrown away |
+| Security clearance: excluded only when an *existing* clearance is required, otherwise flagged | Employers request a clearance after selecting you, so "must already hold one" rules you out but "obtained after hire" only means a slower start |
 | Must vs. preference per criterion | Lets a job slightly below your salary minimum rank lower instead of disappearing |
 | CV PDFs sent directly as a `document` block | Claude reads the PDF itself, so no conversion step is needed |
 | Salary estimates are a separate, labelled record with stated assumptions and confidence | An estimate must never look like the employer's offer; code refuses one when the posting already states pay |

@@ -28,6 +28,8 @@ Build the user's job-search profile.
 - Every *_priority (and salary.priority) is "hard" (must: a mismatch removes the job) or
   "soft" (preference: a mismatch only lowers the score). Defaults: location soft,
   work arrangement hard, salary soft, languages hard.
+- has_security_clearance: true only if the user holds an active security clearance (NATO, EU or
+  national). Jobs that require an existing clearance are excluded when it is false.
 - search_sites: global site groups for /find-jobs (keep the defaults unless the user asks).
   Country job boards are NOT set here: /find-jobs researches them per country automatically
   (country_job_boards). max_postings: postings analyzed per run.

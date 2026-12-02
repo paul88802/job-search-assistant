@@ -30,6 +30,11 @@ Plan one **job-searcher** task per site group in `groups`. Spread the target tit
 so that, **across the run, every target title is searched at least once**. A plan that only covers
 one title is too narrow.
 
+Public institutions (a group such as "EU institutions & NATO") use generic titles ("IT Officer",
+"ICT Specialist", "Contract Agent FG IV"): tell that searcher to search by field (cloud, DevOps,
+IT infrastructure, monitoring) rather than exact titles. Jobs that need a security clearance are
+fine to return: code excludes the ones requiring an existing clearance and flags the rest.
+
 ## 4. Search in parallel
 Launch **all** job-searcher subagents **in one message** (parallel). Subagents see nothing of this
 conversation, so give each one everything in its prompt:
