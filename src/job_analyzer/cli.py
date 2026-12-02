@@ -34,13 +34,14 @@ from job_analyzer.commands.search_run import (
     do_merge,
     do_next,
     do_plan,
+    do_new_run,
     do_shortlist,
 )
 from job_analyzer.llm import ExtractionError
 from job_analyzer.specs import SPECS, spec_text
 
 __all__ = ["do_analyze", "do_brief", "do_copy_kit", "do_import", "do_live", "do_merge", "do_next", "do_plan",
-           "do_setup", "do_shortlist", "main", "run_safely"]
+           "do_new_run", "do_setup", "do_shortlist", "main", "run_safely"]
 
 
 def run_safely(action: Callable[[], object]) -> int:
@@ -110,6 +111,8 @@ def build_parser() -> argparse.ArgumentParser:
         run=lambda a: do_brief())
     sub.add_parser("plan", help="Print the search plan inputs for /find-jobs (JSON)").set_defaults(
         run=lambda a: do_plan())
+    sub.add_parser("new-run", help="Move the previous run's search files aside before searching").set_defaults(
+        run=lambda a: do_new_run())
 
     p = sub.add_parser("merge", help="Validate + merge search batches into an analysis queue")
     p.add_argument("files", type=Path, nargs="+")

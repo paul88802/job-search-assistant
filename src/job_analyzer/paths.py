@@ -94,3 +94,8 @@ def shortlist_page() -> Path:
 
 def skipped_file() -> Path:
     return data_dir() / "skipped.json"
+
+
+def search_dir() -> Path:
+    """Where the searchers write their batches for the current run."""
+    return inbox_dir() / "search"

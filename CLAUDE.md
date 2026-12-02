@@ -30,7 +30,8 @@ On Windows, call the venv executables directly (no activation needed):
 
 ## /find-jobs (multi-agent, Claude Code mode only)
 
-- The `/find-jobs` skill is the **coordinator**. It runs `job-analyzer plan`, then delegates in parallel to:
+- The `/find-jobs` skill is the **coordinator**. It runs `job-analyzer plan` and `job-analyzer new-run`
+  (moves last run's search files aside: searchers can't replace files), then delegates in parallel to:
   - `.claude/agents/job-board-scout`: finds a country's top job boards when they're missing or
     older than 90 days; saves them via `import country-boards`
   - `.claude/agents/job-searcher`: one per site group; writes a `SearchBatch`

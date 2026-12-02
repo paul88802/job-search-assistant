@@ -108,8 +108,9 @@ def fetch_greenhouse(token: str, get: Getter) -> list[LiveJob]:
             for j in data.get("jobs", [])]
 
 
-def fetch_lever(token: str, get: Getter) -> list[LiveJob]:
-    data = json.loads(get(f"https://api.lever.co/v0/postings/{quote(token)}?mode=json"))
+def fetch_lever(token: str, get: Getter, eu: bool = False) -> list[LiveJob]:
+    api = "https://api.eu.lever.co" if eu else "https://api.lever.co"  # EU accounts: jobs.eu.lever.co
+    data = json.loads(get(f"{api}/v0/postings/{quote(token)}?mode=json"))
     jobs = []
     for j in data:
         cats = j.get("categories") or {}
@@ -120,7 +121,7 @@ def fetch_lever(token: str, get: Getter) -> list[LiveJob]:
         text = "\n\n".join(p for p in (j.get("descriptionPlain"), lists, j.get("additionalPlain")) if p)
         jobs.append(LiveJob(url=j["hostedUrl"], title=j["text"], company=token, location=loc,
                             posted_date=_iso_date(j.get("createdAt")), text=text,
-                            site=_site(j["hostedUrl"]), source=f"lever:{token}"))
+                            site=_site(j["hostedUrl"]), source=f"lever{'-eu' if eu else ''}:{token}"))
     return jobs
 
 
@@ -408,7 +409,8 @@ def collect_live(profile: Profile, boards: list[str], get: Getter = http_get,
     places = [p.casefold() for pl in profile.locations for p in (pl.city, pl.country) if p]
     terms = title_terms(profile)
     sources: list[tuple[str, Callable[[], list[LiveJob]]]] = []
-    fetchers = {"greenhouse": fetch_greenhouse, "lever": fetch_lever, "ashby": fetch_ashby,
+    fetchers = {"greenhouse": fetch_greenhouse, "lever": fetch_lever,
+                "lever-eu": lambda t, g: fetch_lever(t, g, eu=True), "ashby": fetch_ashby,
                 "workable": fetch_workable, "recruitee": fetch_recruitee, "teamtailor": fetch_teamtailor,
                 "personio": fetch_personio}
     for board in boards:

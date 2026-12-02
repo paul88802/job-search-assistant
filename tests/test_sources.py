@@ -236,3 +236,28 @@ def test_live_results_deduplicated_and_best_keyword_match_first():
     r = live.collect_live(profile, [], lambda url: json.dumps(one).encode(), today=date(2026, 12, 2))
     urls = [x.url for x in r.batch.results]
     assert urls == ["https://himalayas.app/companies/acme/jobs/b", "https://himalayas.app/companies/acme/jobs/a"]
+
+
+# --- fixes from a real run ---
+
+def test_eu_hosted_lever_boards_use_the_eu_api():
+    assert board_from_url("https://jobs.eu.lever.co/acme/c85e8b79") == "lever-eu:acme"
+    assert posting_key("https://jobs.eu.lever.co/acme/c85e8b79") == "lever-eu:acme/c85e8b79"
+    calls = []
+    def get(url):
+        calls.append(url)
+        return json.dumps([]).encode()
+    profile = Profile(target_titles=["DevOps Engineer"], live_feeds=[])
+    live.collect_live(profile, ["lever-eu:acme", "lever:other"], get, today=date(2026, 12, 2))
+    assert calls == ["https://api.eu.lever.co/v0/postings/acme?mode=json",
+                     "https://api.lever.co/v0/postings/other?mode=json"]
+
+
+def test_new_run_moves_previous_search_files_aside():
+    from job_analyzer import cli, paths
+    paths.search_dir().mkdir(parents=True)
+    (paths.search_dir() / "linkedin.json").write_text("{}", encoding="utf-8")
+    assert cli.do_new_run() == 0
+    assert not (paths.search_dir() / "linkedin.json").exists()
+    assert len(list((paths.search_dir() / "previous").rglob("linkedin.json"))) == 1
+    assert cli.do_new_run() == 0  # nothing left to move: still fine

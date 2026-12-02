@@ -154,3 +154,22 @@ def do_shortlist(top: int, all_runs: bool, open_page: bool = True) -> int:
     if open_page:
         webbrowser.open(page.resolve().as_uri())
     return 0
+
+
+def do_new_run() -> int:
+    """Move the previous run's search batches aside, so each searcher writes a NEW file.
+
+    Searchers can create files but not read existing ones (least privilege), so a leftover
+    batch with the same name would block them. Old batches are kept under previous/<time>/.
+    """
+    folder = paths.search_dir()
+    old = sorted(folder.glob("*.json")) if folder.exists() else []
+    if not old:
+        print("New run: no previous search files.")
+        return 0
+    archive = folder / "previous" / datetime.now().strftime("%Y-%m-%d-%H%M%S")
+    archive.mkdir(parents=True, exist_ok=True)
+    for f in old:
+        f.rename(archive / f.name)
+    print(f"New run: moved {len(old)} previous search file(s) to {archive}")
+    return 0

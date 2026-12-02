@@ -36,6 +36,9 @@ IT infrastructure, monitoring) rather than exact titles. Jobs that need a securi
 fine to return: code excludes the ones requiring an existing clearance and flags the rest.
 
 ## 4. Search in parallel
+First run `job-analyzer new-run`: it moves the previous run's search files aside. Searchers can
+create files but not read or replace existing ones, so a leftover file would block them.
+
 Launch **all** job-searcher subagents **in one message** (parallel). Subagents see nothing of this
 conversation, so give each one everything in its prompt:
 site group name, its domains, the titles and keywords for this group, locations, work arrangements,

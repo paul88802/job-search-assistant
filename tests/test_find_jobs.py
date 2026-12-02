@@ -322,3 +322,12 @@ def test_shortlist_lists_check_yourself_and_status_errors():
     md = render_markdown([], [], top=10)
     assert "Check these yourself" in md and "https://be.linkedin.com/jobs/view/77" in md
     assert "Couldn't analyze" in md
+
+
+def test_next_prefers_jobs_with_text_from_an_official_feed():
+    from job_analyzer.search import next_batch
+    ids = start_run(n_candidates=4, target=2)
+    paths.live_dir().mkdir(parents=True, exist_ok=True)
+    (paths.live_dir() / f"{ids[3]}.txt").write_text("full posting text", encoding="utf-8")
+    batch, _ = next_batch(set(), wave=10)
+    assert [c.id for c in batch] == [ids[3], ids[0]]  # feed job first, then queue order

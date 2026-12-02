@@ -112,7 +112,8 @@ def same_date(a: str | None, b: str | None) -> bool:
 # The company is the first part of the path: jobs.lever.co/<company>/...
 ATS_HOSTS = {
     "greenhouse": ("boards.greenhouse.io", "job-boards.greenhouse.io", "job-boards.eu.greenhouse.io"),
-    "lever": ("jobs.lever.co", "jobs.eu.lever.co"),
+    "lever": ("jobs.lever.co",),
+    "lever-eu": ("jobs.eu.lever.co",),  # EU-hosted Lever accounts have their own API
     "ashby": ("jobs.ashbyhq.com",),
     "smartrecruiters": ("jobs.smartrecruiters.com", "careers.smartrecruiters.com"),
     "workable": ("apply.workable.com",),
@@ -160,7 +161,7 @@ def posting_key(url: str) -> str | None:
     ats = board.split(":")[0]
     seg = [unquote(s) for s in urlsplit(url).path.split("/") if s]
     after = {"greenhouse": "jobs", "workable": "j", "recruitee": "o", "teamtailor": "jobs", "personio": "job"}
-    if ats in ("lever", "ashby", "smartrecruiters"):
+    if ats in ("lever", "lever-eu", "ashby", "smartrecruiters"):
         job = seg[1] if len(seg) > 1 else None
     elif ats in after and after[ats] in seg[:-1]:
         job = seg[seg.index(after[ats]) + 1]
@@ -473,6 +474,10 @@ def next_batch(succeeded_ids: set[str], wave: int, attempt_factor: int = 3) -> t
     need = target - len(succeeded)
     budget = attempt_factor * target - len(attempted)
     remaining = [c for c in queue if c.id not in attempted]
+    # Jobs with text saved from an official feed are open right now; search hits are often
+    # closed (most failures in real runs). So feed jobs go first; the order is otherwise kept.
+    live = paths.live_dir()
+    remaining.sort(key=lambda c: not (live / f"{c.id}.txt").exists())
     batch = remaining[: max(0, min(need, wave, budget))]
     info = {"target": target, "succeeded": len(succeeded),
             "failed": sum(1 for s in statuses.values() if s.get("status") == "error"),
