@@ -42,7 +42,7 @@ everything Claude writes is validated by `job-analyzer import <kind> <file>` bef
   ├─ job-searcher × N  (parallel)  one per site group · web search + list pages on YOUR job sites only
   │     └─ writes a validated SearchBatch: results (with location + date) + structured errors
   ├─ job-analyzer live             code: open jobs from official APIs/feeds (company boards found
-  │                                in the search results + Remote OK + We Work Remotely), full text saved
+  │                                in the search results + remote job sites), full text saved
   ├─ job-analyzer merge            code: drop closed links, filter region/age, dedupe,
   │                                split readable vs. check-yourself
   ├─ loop (max 3 waves):
@@ -54,8 +54,11 @@ everything Claude writes is validated by `job-analyzer import <kind> <file>` bef
 
 - **Live sources over search results.** Search engines keep job pages indexed long after a job is
   filled, and many job sites block automated reading. So `job-analyzer live` (plain code) reads
-  sources published for automated use: the public job APIs of company boards (Greenhouse, Lever,
-  Ashby), the [Remote OK](https://remoteok.com) API and We Work Remotely RSS feeds. Company boards
+  sources published for automated use: the public job APIs and feeds of company boards (Greenhouse,
+  Lever, Ashby, SmartRecruiters, Workable, Recruitee, Teamtailor, Personio) and of remote job sites
+  ([Remote OK](https://remoteok.com), [Remotive](https://remotive.com), [Himalayas](https://himalayas.app),
+  [Jobicy](https://jobicy.com), We Work Remotely RSS). Their links are kept, so every job links back
+  to the site that listed it, as their terms ask. Company boards
   are **discovered** from search hits (a hit on `jobs.lever.co/acme/...` means Acme's current
   openings can be fetched) and remembered in your profile. A search hit that its live board no
   longer lists is dropped as **closed**, and each live job's full text is saved, so analysts read
@@ -176,7 +179,7 @@ src/job_analyzer/
   specs.py      # Shared rules + schemas for both modes (`spec` / `import` commands)
   jobs.py       # Saved postings: one record per link, with source + date
   search.py     # Search-batch format + merge/dedupe (no AI)
-  live.py       # Live sources: company job-board APIs, Remote OK API, WWR feeds (no AI)
+  live.py       # Live sources: company job-board APIs + remote job site APIs/feeds (no AI)
   brief.py      # Candidate brief handed to subagents
   ranking.py    # Shortlist ranking + coverage report (no AI)
   shortlist_page.py # The shortlist as a local web page (HTML-escaped, no AI)

@@ -4,9 +4,10 @@ Why: search engines keep job pages indexed long after a job is filled, and many 
 block automated page reading. In real runs most search hits were closed (404) or blocked
 (403/429). The sources below are published for automated use and list jobs open NOW:
 
-  - company job boards (ATS public APIs): Greenhouse, Lever, Ashby
-  - Remote OK JSON API (its terms ask to link back to Remote OK; we keep its URLs)
-  - We Work Remotely RSS feeds
+  - company job boards (ATS public APIs and feeds): Greenhouse, Lever, Ashby, SmartRecruiters,
+    Workable, Recruitee, Teamtailor, Personio
+  - remote job sites: Remote OK, Remotive, Himalayas, Jobicy (APIs) and We Work Remotely (RSS).
+    Their terms ask to link back to them and credit them as the source: we keep their URLs.
 
 Boards are DISCOVERED from search results: a search hit on jobs.lever.co/qover/... tells us
 the company "qover" uses Lever, so all of Qover's current openings can be fetched, even if
@@ -19,6 +20,7 @@ file instead of fetching pages (no timeouts, no JavaScript-rendered pages).
 import html
 import json
 import re
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
@@ -32,7 +34,7 @@ from job_analyzer import paths
 from job_analyzer.jobs import normalize_url, url_id
 from job_analyzer.profile import Profile
 from job_analyzer.search import (
-    ATS_HOSTS,
+    ATS_NAMES,
     SearchBatch,
     SearchError,
     SearchResult,
@@ -82,7 +84,7 @@ def _iso_date(value) -> str | None:
             ts = float(value)
             ts = ts / 1000 if ts > 1e11 else ts  # Lever uses milliseconds
             return datetime.fromtimestamp(ts, tz=timezone.utc).date().isoformat()
-        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).date().isoformat()
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00").replace(" UTC", "+00:00")).date().isoformat()
     except (ValueError, OverflowError):
         try:
             return parsedate_to_datetime(str(value)).date().isoformat()  # RSS dates
@@ -139,6 +141,122 @@ def fetch_ashby(token: str, get: Getter) -> list[LiveJob]:
     return jobs
 
 
+def _host_token(token: str) -> str:
+    """A company token used as a subdomain (acme.recruitee.com): letters, digits and dashes only."""
+    if not re.fullmatch(r"[A-Za-z0-9-]+", token):
+        raise ValueError(f"not a valid board name: {token!r}")
+    return token
+
+
+def _remote(place: str | None) -> str:
+    return f"Remote - {place}" if place else "Remote"
+
+
+def fetch_smartrecruiters(token: str, get: Getter, want: Callable[[str], bool] | None = None) -> list[LiveJob]:
+    """SmartRecruiters Posting API. The list has no job text, so details are fetched only for
+    postings `want` accepts (relevant titles), to keep the number of requests small."""
+    base = f"https://api.smartrecruiters.com/v1/companies/{quote(token)}/postings"
+    jobs, offset = [], 0
+    while True:
+        data = json.loads(get(f"{base}?limit=100&offset={offset}"))
+        content = data.get("content", [])
+        for p in content:
+            loc = p.get("location") or {}
+            place = loc.get("fullLocation") or ", ".join(x for x in (loc.get("city"), loc.get("country")) if x)
+            if loc.get("remote"):
+                place = _remote(place)
+            elif loc.get("hybrid") and place:
+                place = f"{place} (hybrid)"
+            text = ""
+            if want is None or want(p.get("name", "")):
+                detail = json.loads(get(f"{base}/{quote(str(p['id']))}"))
+                sections = (detail.get("jobAd") or {}).get("sections") or {}
+                text = "\n\n".join(f"{s.get('title', '')}\n{html_to_text(s.get('text', ''))}".strip()
+                                   for s in sections.values() if isinstance(s, dict) and s.get("text"))
+            url = f"https://jobs.smartrecruiters.com/{token}/{p['id']}"
+            jobs.append(LiveJob(url=url, title=p["name"], company=(p.get("company") or {}).get("name") or token,
+                                location=place or None, posted_date=_iso_date(p.get("releasedDate")), text=text,
+                                site="jobs.smartrecruiters.com", source=f"smartrecruiters:{token}"))
+        offset += len(content)
+        if not content or offset >= data.get("totalFound", 0) or offset >= 1000:
+            return jobs
+
+
+def fetch_workable(token: str, get: Getter) -> list[LiveJob]:
+    data = json.loads(get(f"https://apply.workable.com/api/v1/widget/accounts/{quote(token)}?details=true"))
+    jobs = []
+    for j in data.get("jobs", []):
+        locs = [l for l in j.get("locations") or [] if not l.get("hidden")] or [j]
+        place = "; ".join(", ".join(x for x in (l.get("city"), l.get("country")) if x) for l in locs).strip("; ")
+        url = f"https://apply.workable.com/{token}/j/{j['shortcode']}"  # the form search results use
+        jobs.append(LiveJob(url=url, title=j["title"], company=data.get("name") or token,
+                            location=_remote(place) if j.get("telecommuting") else (place or None),
+                            posted_date=_iso_date(j.get("published_on") or j.get("created_at")),
+                            text=html_to_text(j.get("description", "")), site="apply.workable.com",
+                            source=f"workable:{token}"))
+    return jobs
+
+
+def fetch_recruitee(token: str, get: Getter) -> list[LiveJob]:
+    host = f"{_host_token(token)}.recruitee.com"
+    data = json.loads(get(f"https://{host}/api/offers/"))
+    jobs = []
+    for o in data.get("offers", []):
+        if o.get("status") not in (None, "published"):
+            continue
+        place = o.get("location") or ", ".join(x for x in (o.get("city"), o.get("country")) if x)
+        loc = _remote(place) if o.get("remote") else (f"{place} (hybrid)" if o.get("hybrid") and place else place)
+        text = "\n\n".join(html_to_text(o[k]) for k in ("description", "requirements") if o.get(k))
+        jobs.append(LiveJob(url=o.get("careers_url") or f"https://{host}/o/{o.get('slug')}", title=o["title"],
+                            company=o.get("company_name") or token, location=loc or None,
+                            posted_date=_iso_date(o.get("published_at") or o.get("created_at")),
+                            text=text, site=host, source=f"recruitee:{token}"))
+    return jobs
+
+
+def fetch_teamtailor(token: str, get: Getter) -> list[LiveJob]:
+    host = f"{_host_token(token)}.teamtailor.com"
+    root = ET.fromstring(get(f"https://{host}/jobs.rss"))
+    ns = {"tt": "https://teamtailor.com/locations"}
+    company = root.findtext("channel/title") or token
+    jobs = []
+    for item in root.iter("item"):
+        places = [", ".join(x for x in (l.findtext("tt:city", namespaces=ns), l.findtext("tt:country", namespaces=ns)) if x)
+                  for l in item.findall("tt:locations/tt:location", ns)]
+        place = "; ".join(p for p in places if p)
+        status = (item.findtext("remoteStatus") or "").casefold()  # none / hybrid / temporary / fully
+        loc = _remote(place) if status == "fully" else (f"{place} (hybrid)" if status == "hybrid" and place else place)
+        jobs.append(LiveJob(url=item.findtext("link", ""), title=item.findtext("title", ""), company=company,
+                            location=loc or None, posted_date=_iso_date(item.findtext("pubDate")),
+                            text=html_to_text(item.findtext("description", "")), site=host,
+                            source=f"teamtailor:{token}"))
+    return jobs
+
+
+def fetch_personio(token: str, get: Getter) -> list[LiveJob]:
+    """Personio's XML feed; companies live on jobs.personio.de or jobs.personio.com."""
+    raw, host = None, None
+    for host in (f"{_host_token(token)}.jobs.personio.de", f"{token}.jobs.personio.com"):
+        try:
+            raw = get(f"https://{host}/xml?language=en")
+            break
+        except urllib.error.HTTPError as e:
+            if e.code != 404 or host.endswith(".com"):
+                raise
+    root = ET.fromstring(raw)
+    jobs = []
+    for p in root.iter("position"):
+        offices = [p.findtext("office")] + [o.text for o in p.findall("additionalOffices/office")]
+        text = "\n\n".join(f"{d.findtext('name') or ''}\n{html_to_text(d.findtext('value') or '')}".strip()
+                           for d in p.findall("jobDescriptions/jobDescription"))
+        jobs.append(LiveJob(url=f"https://{host}/job/{p.findtext('id')}", title=p.findtext("name", ""),
+                            company=p.findtext("subcompany") or token,
+                            location="; ".join(o for o in offices if o) or None,
+                            posted_date=_iso_date(p.findtext("createdAt")), text=text, site=host,
+                            source=f"personio:{token}"))
+    return jobs
+
+
 def fetch_remoteok(get: Getter) -> list[LiveJob]:
     data = json.loads(get("https://remoteok.com/api"))
     jobs = []
@@ -170,6 +288,62 @@ def fetch_wwr(category: str, get: Getter) -> list[LiveJob]:
                             text=html_to_text(item.findtext("description", "")),
                             site="weworkremotely.com", source=f"wwr:{category}"))
     return jobs
+
+
+def _region(text: str | None) -> str:
+    """'Europe, Romania' -> 'Remote - Europe; Romania' (';' = several places, any may fit)."""
+    region = re.sub(r"\s*,\s*", "; ", (text or "").strip()) or "Worldwide"
+    return region if re.search(r"remote|anywhere", region, re.I) else f"Remote - {region}"
+
+
+def fetch_remotive(category: str, get: Getter) -> list[LiveJob]:
+    """Remotive's public API. Its terms: link back to the Remotive job URL and name Remotive as
+    the source (we keep its URLs and site), and call it at most a few times a day (once per run)."""
+    data = json.loads(get(f"https://remotive.com/api/remote-jobs?category={quote(category)}"))
+    return [LiveJob(url=j["url"], title=j["title"], company=j.get("company_name"),
+                    location=_region(j.get("candidate_required_location")),
+                    posted_date=_iso_date(j.get("publication_date")), text=html_to_text(j.get("description", "")),
+                    site="remotive.com", source=f"remotive:{category}")
+            for j in data.get("jobs", []) if j.get("url") and j.get("title")]
+
+
+def fetch_himalayas(query: str, get: Getter, country: str | None = None) -> list[LiveJob]:
+    """Himalayas job search. Each job lists the exact countries it hires from."""
+    url = f"https://himalayas.app/jobs/api/search?q={quote(query)}"
+    if country:
+        url += f"&country={quote(country)}"
+    data = json.loads(get(url))
+    jobs = []
+    for j in data.get("jobs", []):
+        countries = j.get("locationRestrictions") or []
+        jobs.append(LiveJob(url=j.get("guid") or j["applicationLink"], title=j["title"], company=j.get("companyName"),
+                            location="Remote - " + ("; ".join(countries) if countries else "Worldwide"),
+                            posted_date=_iso_date(j.get("pubDate")),
+                            text=html_to_text(j.get("description") or j.get("excerpt", "")),
+                            site="himalayas.app", source=f"himalayas:{query}"))
+    return jobs
+
+
+def fetch_jobicy(industry: str, get: Getter, geo: str = "europe") -> list[LiveJob]:
+    """Jobicy's public API. Its terms: credit Jobicy with a link and send applications to the
+    original job URL (we keep its URLs)."""
+    data = json.loads(get(f"https://jobicy.com/api/jobs?count=100&geo={quote(geo)}&industry={quote(industry)}"))
+    return [LiveJob(url=j["url"], title=html.unescape(j.get("jobTitle", "")), company=j.get("companyName"),
+                    location=_region(j.get("jobGeo")), posted_date=_iso_date(j.get("pubDate")),
+                    text=html_to_text(j.get("jobDescription") or j.get("jobExcerpt", "")),
+                    site="jobicy.com", source=f"jobicy:{industry}")
+            for j in data.get("jobs", []) if j.get("url")]
+
+
+def search_queries(profile: Profile) -> list[str]:
+    """Target titles as search queries: 'Observability / Monitoring Engineer' ->
+    'Observability Engineer', 'Monitoring Engineer'; '(AWS)' and similar notes dropped."""
+    out: list[str] = []
+    for title in profile.target_titles:
+        parts = [p.strip() for p in re.sub(r"\(.*?\)", " ", title).split("/") if p.strip()]
+        tail = parts[-1].split()[-1] if len(parts) > 1 else ""
+        out += [p if not tail or p.split()[-1] == tail else f"{p} {tail}" for p in parts]
+    return list(dict.fromkeys(" ".join(q.split()) for q in out))
 
 
 # ---- relevance: does a live job title match what the user is looking for? ----
@@ -220,16 +394,29 @@ def collect_live(profile: Profile, boards: list[str], get: Getter = http_get,
     places = [p.casefold() for pl in profile.locations for p in (pl.city, pl.country) if p]
     terms = title_terms(profile)
     sources: list[tuple[str, Callable[[], list[LiveJob]]]] = []
+    fetchers = {"greenhouse": fetch_greenhouse, "lever": fetch_lever, "ashby": fetch_ashby,
+                "workable": fetch_workable, "recruitee": fetch_recruitee, "teamtailor": fetch_teamtailor,
+                "personio": fetch_personio}
     for board in boards:
         ats, _, token = board.partition(":")
-        fetcher = {"greenhouse": fetch_greenhouse, "lever": fetch_lever, "ashby": fetch_ashby}.get(ats)
-        if fetcher:
+        if ats == "smartrecruiters":  # job text costs one request per posting: only relevant ones
+            sources.append((board, lambda t=token: fetch_smartrecruiters(t, get, want=lambda x: relevant(x, terms))))
+        elif fetcher := fetchers.get(ats):
             sources.append((board, lambda f=fetcher, t=token: f(t, get)))
+    country = next((pl.country for pl in profile.locations if pl.country), None)
     for feed in profile.live_feeds:
+        kind, _, arg = feed.partition(":")
         if feed == "remoteok":
             sources.append((feed, lambda: fetch_remoteok(get)))
-        elif feed.startswith("wwr:"):
-            sources.append((feed, lambda c=feed[4:]: fetch_wwr(c, get)))
+        elif kind == "wwr":
+            sources.append((feed, lambda c=arg: fetch_wwr(c, get)))
+        elif kind == "remotive":
+            sources.append((feed, lambda c=arg or "devops": fetch_remotive(c, get)))
+        elif kind == "jobicy":
+            sources.append((feed, lambda c=arg or "devops": fetch_jobicy(c, get)))
+        elif kind == "himalayas":  # a search per target title, limited to the user's country
+            for q in search_queries(profile):
+                sources.append((f"himalayas:{q}", lambda q=q: fetch_himalayas(q, get, country)))
 
     result = LiveResult(batch=SearchBatch(site_group="Live sources", queries=[], results=[], errors=[]))
     stats = {"sources": len(sources), "jobs_seen": 0, "relevant": 0, "kept": 0}
@@ -242,13 +429,14 @@ def collect_live(profile: Profile, boards: list[str], get: Getter = http_get,
                 site=name, query=name, error_type="access_failure",
                 detail=f"{type(e).__name__}: {str(e)[:120]}", retryable=True))
             continue
-        if name.split(":")[0] in ATS_HOSTS:
+        if name.split(":")[0] in ATS_NAMES:
             result.boards_ok.add(name)
             result.live_urls.update({normalize_url(j.url): {"location": j.location, "posted_date": j.posted_date}
                                      for j in jobs})
         for j in jobs:
             stats["jobs_seen"] += 1
-            result.texts[url_id(j.url)] = j.text  # every open job: search hits can use it too
+            if j.text:  # every open job with text: search hits can use it too
+                result.texts[url_id(j.url)] = j.text
             if not relevant(j.title, terms):
                 continue
             stats["relevant"] += 1

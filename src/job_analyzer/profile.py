@@ -65,7 +65,8 @@ class Profile(BaseModel):
     # Live sources (fetched by code from official APIs/feeds, see live.py).
     # Company job boards like "lever:qover"; new ones are discovered from search results.
     watch_boards: list[str] = Field(default_factory=list)
-    live_feeds: list[str] = Field(default_factory=lambda: ["remoteok", "wwr:remote-devops-sysadmin-jobs"])
+    live_feeds: list[str] = Field(default_factory=lambda: [
+        "remoteok", "wwr:remote-devops-sysadmin-jobs", "remotive:devops", "himalayas", "jobicy:devops"])
 
 
 def search_groups(p: Profile) -> dict[str, list[str]]:

@@ -35,8 +35,9 @@ On Windows, call the venv executables directly (no activation needed):
     older than 90 days; saves them via `import country-boards`
   - `.claude/agents/job-searcher`: one per site group; writes a `SearchBatch`
   - `.claude/agents/posting-analyst`: one per posting; imports the job and a fit judgement
-- Code does the deterministic steps: `live` (open jobs from Greenhouse/Lever/Ashby public APIs,
-  the Remote OK API and WWR RSS; boards discovered from search hits into `watch_boards`; full text
+- Code does the deterministic steps: `live` (open jobs from company boards' public APIs/feeds:
+  Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Teamtailor, Personio; remote sites:
+  Remote OK, Remotive, Himalayas, Jobicy APIs and WWR RSS; boards discovered from search hits into `watch_boards`; full text
   saved to `data/inbox/live/`), `merge` (drop search hits their live board no longer lists, give the rest the board's
   official location + date, region/age filters, old LinkedIn job IDs = stale, dedupe by company + title + date posted, readable queue vs. check-yourself list), `next`
   (backfill from analyst status files, max 3× target attempts) and `shortlist`.

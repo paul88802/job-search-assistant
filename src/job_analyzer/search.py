@@ -37,7 +37,8 @@ ErrorType = Literal["access_failure", "blocked", "rate_limited", "other"]
 HARD_TO_READ = ("linkedin.com", "indeed.", "glassdoor.", "weworkremotely.com",
                 # Posting pages time out on every fetch (6 of 6 in real runs); their LIST pages
                 # still work, so searchers find these postings and the user gets the links.
-                "stepstone.", "ictjob.")
+                "stepstone.", "ictjob.",
+                "apply.workable.com")  # Workable pages are built by JavaScript: read its feed instead
 
 GENDER_TAGS = re.compile(r"\((?:m|f|h|v|x|d|w)(?:\s*[/|,]\s*(?:m|f|h|v|x|d|w))+\)|\b(?:m|f|h)/(?:f|v|h|m)(?:/(?:x|d))?\b", re.I)
 COMPANY_SUFFIXES = re.compile(r"\b(?:nv|sa|bv|bvba|srl|sprl|ltd|limited|inc|llc|gmbh|ag|plc|group)\b\.?", re.I)
@@ -107,16 +108,28 @@ def same_date(a: str | None, b: str | None) -> bool:
     return a is None or b is None or a == b
 
 
-# Company job boards (ATS) whose public APIs list open jobs; see live.py.
+# Company job boards (ATS) whose public APIs or feeds list open jobs; see live.py.
+# The company is the first part of the path: jobs.lever.co/<company>/...
 ATS_HOSTS = {
     "greenhouse": ("boards.greenhouse.io", "job-boards.greenhouse.io", "job-boards.eu.greenhouse.io"),
     "lever": ("jobs.lever.co", "jobs.eu.lever.co"),
     "ashby": ("jobs.ashbyhq.com",),
+    "smartrecruiters": ("jobs.smartrecruiters.com", "careers.smartrecruiters.com"),
+    "workable": ("apply.workable.com",),
 }
+# The company is the subdomain: <company>.recruitee.com
+ATS_SUBDOMAINS = {
+    "recruitee": (".recruitee.com",),
+    "teamtailor": (".teamtailor.com",),
+    "personio": (".jobs.personio.de", ".jobs.personio.com"),
+}
+ATS_NAMES = frozenset(ATS_HOSTS) | frozenset(ATS_SUBDOMAINS)
+NOT_A_COMPANY = {"embed", "v1", "api", "j", "www", "app", "career", "careers"}
 
 
 def board_from_url(url: str) -> str | None:
-    """'https://jobs.lever.co/Qover/abc' -> 'lever:Qover' (None if not a known job board).
+    """'https://jobs.lever.co/Qover/abc' -> 'lever:Qover'; 'https://acme.recruitee.com/o/sre'
+    -> 'recruitee:acme' (None if not a known job board).
 
     The company token keeps its original case: Lever and Ashby APIs are case-sensitive
     ('qover' returns 404, 'Qover' works). Compare boards with `.casefold()`.
@@ -125,9 +138,37 @@ def board_from_url(url: str) -> str | None:
     host = (parts.hostname or "").lower()
     segments = [unquote(s) for s in parts.path.split("/") if s]
     for ats, hosts in ATS_HOSTS.items():
-        if host in hosts and segments and segments[0].lower() not in ("embed", "v1", "api"):
+        if host in hosts and segments and segments[0].lower() not in NOT_A_COMPANY:
             return f"{ats}:{segments[0]}"
+    for ats, suffixes in ATS_SUBDOMAINS.items():
+        for suffix in suffixes:
+            token = host.removesuffix(suffix)
+            if host.endswith(suffix) and token and "." not in token and token not in NOT_A_COMPANY:
+                return f"{ats}:{token}"
     return None
+
+
+def posting_key(url: str) -> str | None:
+    """The same posting under any of its URL spellings -> one key, e.g. 'greenhouse:acme/123'.
+
+    Search results and official feeds write the same job's link differently (an extra slug,
+    a query string, another host), so they are matched on the board + the posting's own id.
+    """
+    board = board_from_url(url)
+    if not board:
+        return None
+    ats = board.split(":")[0]
+    seg = [unquote(s) for s in urlsplit(url).path.split("/") if s]
+    after = {"greenhouse": "jobs", "workable": "j", "recruitee": "o", "teamtailor": "jobs", "personio": "job"}
+    if ats in ("lever", "ashby", "smartrecruiters"):
+        job = seg[1] if len(seg) > 1 else None
+    elif ats in after and after[ats] in seg[:-1]:
+        job = seg[seg.index(after[ats]) + 1]
+    else:
+        return None
+    if ats in ("smartrecruiters", "teamtailor", "personio", "greenhouse"):
+        job = (re.match(r"\d+", job) or [None])[0]  # '8700239-devops-engineer' -> '8700239'
+    return f"{board.casefold()}/{job.casefold()}" if job else None
 
 
 def readability(r: SearchResult, readable_ids: frozenset | set = frozenset()) -> int:
@@ -233,6 +274,11 @@ class MergeResult:
 
 # ---- merging ----
 
+def _live_key(url: str) -> str:
+    """Match a search hit to the official listing: by posting id where known, else by URL."""
+    return posting_key(url) or normalize_url(url).casefold()  # job-board paths: case-insensitive
+
+
 def merge_batches(
     batches: list[SearchBatch],
     known_ids: set[str],
@@ -263,7 +309,7 @@ def merge_batches(
     live_boards = {b.casefold() for b in (live_boards or set())}
     ids = readable_ids or set()
     live = live_urls if isinstance(live_urls, dict) else {u: {} for u in (live_urls or set())}
-    live_urls = {u.casefold(): info for u, info in live.items()}  # job-board paths: case-insensitive
+    live_urls = {_live_key(u): info for u, info in live.items()}
     unique: list[Candidate] = []
     by_url: dict[str, int] = {}
     by_key: dict[tuple[str, str], list[int]] = {}
@@ -276,10 +322,10 @@ def merge_batches(
             url = normalize_url(r.url)
             key = job_key(r.company, r.title)
 
-            if (board_from_url(r.url) or "").casefold() in live_boards and url.casefold() not in live_urls:
+            if (board_from_url(r.url) or "").casefold() in live_boards and _live_key(url) not in live_urls:
                 stats["closed"] += 1  # its company board is live and no longer lists it
                 continue
-            official = live_urls.get(url.casefold()) or {}
+            official = live_urls.get(_live_key(url)) or {}
             if official.get("location") or official.get("posted_date"):
                 r = r.model_copy(update={"location": official.get("location") or r.location,
                                          "posted_date": official.get("posted_date") or r.posted_date})

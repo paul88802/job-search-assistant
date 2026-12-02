@@ -41,10 +41,11 @@ the failure in `errors`. Never drop a failed group silently.
 
 ## 5. Live sources (code)
 Run `job-analyzer live <every search output file>`. Plain code, no AI:
-- finds the company job boards (Greenhouse, Lever, Ashby) in the search results, adds new ones to
+- finds the company job boards (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee,
+  Teamtailor, Personio) in the search results, adds new ones to
   the profile's `watch_boards`, and fetches **every open job** on all watched boards from their
   official APIs
-- fetches the Remote OK API and the We Work Remotely feeds from `live_feeds`
+- fetches the remote job sites in `live_feeds` (Remote OK, Remotive, Himalayas, Jobicy, We Work Remotely)
 - keeps jobs whose title matches the target titles, in an acceptable location, not too old
 - saves each job's full text, so analysts don't need to fetch pages
 It writes `data/inbox/search/live-sources.json`. A failed source is reported, not fatal.
