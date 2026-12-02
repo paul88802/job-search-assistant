@@ -206,3 +206,33 @@ def test_collect_live_uses_new_boards_and_feeds():
     assert "https://acme.teamtailor.com/jobs/8700239-devops-engineer" not in kept  # Lisbon hybrid
     assert any("himalayas:Cloud Engineer" == q for q in r.batch.queries)
     assert all(text for text in r.texts.values())                          # no empty text files
+
+
+# --- broader titles without the noise, best matches first ---
+
+def test_other_kinds_of_roles_are_not_relevant():
+    terms = live.title_terms(Profile(target_titles=["Platform Engineer", "Infrastructure Engineer"]))
+    assert live.relevant("Senior Platform Engineer", terms)
+    assert live.relevant("Infrastructure & Automation Engineer", terms)
+    assert not live.relevant("Engineering Manager, Platform", terms)
+    assert not live.relevant("Principal Full Stack Engineer, AI Platform", terms)
+    assert not live.relevant("Senior Design Manager (Infrastructure)", terms)
+
+
+def test_keyword_hits_counts_whole_words():
+    assert live.keyword_hits("We use AWS, Terraform and CI/CD daily", ["AWS", "Terraform", "CI/CD", "Datadog"]) == 3
+    assert live.keyword_hits("Lawsuit handling", ["AWS"]) == 0
+
+
+def test_live_results_deduplicated_and_best_keyword_match_first():
+    one = {"jobs": [{"title": "Cloud Engineer", "companyName": "Acme Corp", "locationRestrictions": ["Belgium"],
+                     "guid": "https://himalayas.app/companies/acme/jobs/a", "pubDate": 1794317072,
+                     "description": "Python only"},
+                    {"title": "DevOps Engineer", "companyName": "Acme Corp", "locationRestrictions": ["Belgium"],
+                     "guid": "https://himalayas.app/companies/acme/jobs/b", "pubDate": 1794317072,
+                     "description": "AWS, Terraform and Datadog"}]}
+    profile = Profile(target_titles=["Cloud Engineer", "DevOps Engineer"], keywords=["AWS", "Terraform", "Datadog"],
+                      locations=[Place(city="Brussels", country="Belgium")], live_feeds=["himalayas"])
+    r = live.collect_live(profile, [], lambda url: json.dumps(one).encode(), today=date(2026, 12, 2))
+    urls = [x.url for x in r.batch.results]
+    assert urls == ["https://himalayas.app/companies/acme/jobs/b", "https://himalayas.app/companies/acme/jobs/a"]

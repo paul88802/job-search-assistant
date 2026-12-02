@@ -370,11 +370,25 @@ def title_terms(profile: Profile) -> list[str]:
     return list(dict.fromkeys(terms))
 
 
+# Titles of a different kind of role, even when they contain a target word
+# ("Engineering Manager, Platform", "Full Stack Engineer, AI Platform", "AI Model Evaluator").
+OTHER_ROLES = ("manager", "director", "head of", "vp", "design", "designer", "sales", "account executive",
+               "customer success", "recruiter", "marketing", "legal", "full stack", "fullstack", "frontend",
+               "front end", "backend", "back end", "machine learning", "data scientist", "evaluator", "trainer", "ux")
+
+
 def relevant(title: str, terms: list[str]) -> bool:
     t = " " + re.sub(r"[^a-z0-9]+", " ", title.casefold()) + " "
     has_term = any(f" {term} " in t for term in terms)
     has_role = any(f" {w} " in t for w in ROLE_WORDS)
-    return has_term and has_role
+    other_role = any(f" {w} " in t for w in OTHER_ROLES)
+    return has_term and has_role and not other_role
+
+
+def keyword_hits(text: str, keywords: list[str]) -> int:
+    """How many of the profile's keywords (AWS, Terraform, Datadog...) a job text mentions."""
+    t = " " + re.sub(r"[^a-z0-9/+#.]+", " ", text.casefold()) + " "
+    return sum(1 for k in keywords if f" {k.casefold()} " in t)
 
 
 # ---- one live collection run ----
@@ -447,6 +461,12 @@ def collect_live(profile: Profile, boards: list[str], get: Getter = http_get,
                 url=j.url, title=j.title, company=j.company, site=j.site,
                 posted_date=j.posted_date, location=j.location,
                 snippet=f"via {'Remote OK' if j.source == 'remoteok' else j.source}"))
+    # Several searches can return the same job: keep one. Then put the jobs that mention most
+    # of the profile's keywords first, because only the top of the queue gets analyzed.
+    unique = list({normalize_url(r.url): r for r in reversed(result.batch.results)}.values())[::-1]
+    score = {r.url: keyword_hits(result.texts.get(url_id(r.url), ""), profile.keywords) for r in unique}
+    result.batch.results = sorted(unique, key=lambda r: -score[r.url])
+    stats["kept"] = len(unique)
     result.stats = stats
     return result
 
